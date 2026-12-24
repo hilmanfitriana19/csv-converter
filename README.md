@@ -10,9 +10,7 @@ A powerful and user-friendly web application for converting row-based data into 
   - Add prefixes and suffixes to each entry
   - Enclose data in quotes (single, double, or none)
   - Remove duplicate entries
-  - Remove line breaks within entries
   - Convert case (uppercase/lowercase)
-- **AI-Powered Suggestions**: Intelligent recommendations for data formatting based on your input
 - **Privacy-Friendly**: All processing happens in your browser - no data is sent to any server
 - **Export Options**: Download your transformed data as a CSV file or copy to clipboard
 

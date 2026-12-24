@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CSV Converter – Tool to convert row base data into CSV format',
+  title: 'CSV Converter – Tool to convert row-based data into CSV format',
   description:
     'Convert, merge, and transform your row data into CSV files online with ease. Free and privacy-friendly. No sign-up required.',
   keywords: [
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     'data transformation tool',
   ],
   openGraph: {
-    title: 'CSV Converter – Tool to convert row base data into CSV format',
+    title: 'CSV Converter – Tool to convert row-based data into CSV format',
     description:
       'Convert, merge, and transform your row data into CSV files online with ease. Free and privacy-friendly. No sign-up required',
     url: 'https://hyhilman.web.id/csv-converter',
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'CSV Converter – Tool to convert row base data into CSV format',
+    title: 'CSV Converter – Tool to convert row-based data into CSV format',
     description:
       'Convert, merge, and transform your row data into CSV files online with ease. Free and privacy-friendly. No sign-up required',
     images: ['https://hyhilman.web.id/csv-converter/logo.png'],
@@ -52,7 +52,7 @@ export default function RootLayout({
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
       </head>
       <body className="font-body antialiased">{children}</body>
     </html>

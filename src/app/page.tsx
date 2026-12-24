@@ -1,6 +1,5 @@
 import { CsvTransformer } from '@/components/csv-transformer';
 import { Header } from '@/components/header';
-import { Toaster } from '@/components/ui/toaster';
 
 export default function Home() {
   return (
@@ -9,7 +8,6 @@ export default function Home() {
       <main className="flex-1 p-4 sm:p-6 md:p-8">
         <CsvTransformer />
       </main>
-      <Toaster />
     </div>
   );
 }
