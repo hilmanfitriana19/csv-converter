@@ -21,126 +21,66 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { useToast } from '@/hooks/use-toast';
-import {
-  Copy,
-  Download,
-  Loader2,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { Check, Copy, Download, Trash2, Undo2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type CaseConversion = 'none' | 'uppercase' | 'lowercase';
 type QuoteType = 'none' | 'double' | 'single';
-type AiSuggestion =
-  | 'separator'
-  | 'removeDuplicates'
-  | 'removeLineBreaks'
-  | 'caseConversion';
 
 export function CsvTransformer() {
-  const { toast } = useToast();
   const [inputData, setInputData] = useState('');
-  const [outputData, setOutputData] = useState('');
   const [separator, setSeparator] = useState(',');
   const [customSeparator, setCustomSeparator] = useState('');
   const [prefix, setPrefix] = useState('');
   const [suffix, setSuffix] = useState('');
   const [caseConversion, setCaseConversion] = useState<CaseConversion>('none');
-  const [quoteType, setQuoteType] = useState<QuoteType>('single');
+  const [quoteType, setQuoteType] = useState<QuoteType>('double');
   const [removeDuplicates, setRemoveDuplicates] = useState(false);
-  const [removeLineBreaks, setRemoveLineBreaks] = useState(false);
-
-  const [isLoading, setIsLoading] = useState(false);
-  const [aiSuggested, setAiSuggested] = useState<Set<AiSuggestion>>(new Set());
-  const [debouncedInput, setDebouncedInput] = useState(inputData);
+  const [copyOnPaste, setCopyOnPaste] = useState(false);
+  const [clearedInput, setClearedInput] = useState('');
+  const [status, setStatus] = useState('');
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const isPasted = useRef(false);
 
   useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        inputRef.current?.focus();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    inputRef.current?.focus(); // Focus on initial load
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
+    inputRef.current?.focus();
   }, []);
 
-  const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    isPasted.current = true;
-  };
-  
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(outputData);
-    toast({
-      title: 'Copied to Clipboard',
-      description: 'The output has been copied.',
-    });
-  }, [outputData, toast]);
+  const { outputData, itemCount, duplicateCount } = useMemo(() => {
+    let lines = inputData
+      .split(/\r?\n/)
+      .map(line => {
+        const trimmed = line.trim();
+        if (caseConversion === 'uppercase') return trimmed.toUpperCase();
+        if (caseConversion === 'lowercase') return trimmed.toLowerCase();
+        return trimmed;
+      })
+      .filter(line => line !== '');
 
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedInput(inputData);
-    }, 500);
-
-    return () => {
-      clearTimeout(handler);
-    };
-  }, [inputData]);
-
-  useEffect(() => {
-  }, [debouncedInput]);
-
-  const processData = useCallback(() => {
-    let lines = inputData.split(/\r?\n/);
-
-    let processedLines = lines.map(line => {
-      let currentLine = line;
-      if (removeLineBreaks) {
-        currentLine = currentLine.replace(/(\r\n|\n|\r)/gm, ' ').trim();
-      }
-      currentLine = currentLine.trim();
-
-      if (caseConversion === 'uppercase') {
-        currentLine = currentLine.toUpperCase();
-      } else if (caseConversion === 'lowercase') {
-        currentLine = currentLine.toLowerCase();
-      }
-      return currentLine;
-    });
-
-    processedLines = processedLines.filter(line => line !== '');
-
+    const total = lines.length;
     if (removeDuplicates) {
-      processedLines = [...new Set(processedLines)];
+      lines = [...new Set(lines)];
     }
 
-    const finalLines = processedLines.map(line => {
-      let finalLine = `${prefix}${line}${suffix}`;
-      if (quoteType === 'double') {
-        finalLine = `"${finalLine.replace(/"/g, '""')}"`;
-      } else if (quoteType === 'single') {
-        finalLine = `'${finalLine.replace(/'/g, "''")}'`;
-      }
-      return finalLine;
+    const finalLines = lines.map(line => {
+      const value = `${prefix}${line}${suffix}`;
+      if (quoteType === 'double') return `"${value.replace(/"/g, '""')}"`;
+      if (quoteType === 'single') return `'${value.replace(/'/g, "''")}'`;
+      return value;
     });
 
-    let currentSeparator = separator === 'other' ? customSeparator : separator;
-    if (separator === 'tab') currentSeparator = '\t';
-    
-    setOutputData(finalLines.join(currentSeparator));
+    let joiner = separator === 'other' ? customSeparator : separator;
+    if (separator === 'tab') joiner = '\t';
+
+    return {
+      outputData: finalLines.join(joiner),
+      itemCount: finalLines.length,
+      duplicateCount: total - lines.length,
+    };
   }, [
     inputData,
     removeDuplicates,
-    removeLineBreaks,
     caseConversion,
     quoteType,
     prefix,
@@ -149,134 +89,172 @@ export function CsvTransformer() {
     customSeparator,
   ]);
 
+  // A status message describes one specific output, so drop it when that changes.
   useEffect(() => {
-    processData();
-  }, [processData]);
+    setStatus('');
+  }, [outputData]);
 
-  useEffect(() => {
-    if (isPasted.current && outputData) {
-      handleCopy();
-      isPasted.current = false;
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(outputData);
+      setStatus('Copied to clipboard.');
+    } catch {
+      setStatus('Copy failed. Select the output and copy it manually.');
     }
-  }, [outputData, handleCopy]);
+  }, [outputData]);
+
+  // Keyed on inputData so a paste that yields identical output still clears the flag.
+  useEffect(() => {
+    if (!isPasted.current) return;
+    isPasted.current = false;
+    if (copyOnPaste && outputData) handleCopy();
+  }, [inputData]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleDownload = () => {
-    const blob = new Blob([outputData], { type: 'text/csv;charset=utf-8;' });
+    // Excel needs a BOM to read non-ASCII text as UTF-8.
+    const bom = /[^\x00-\x7F]/.test(outputData) ? '\uFEFF' : '';
+    const blob = new Blob([bom + outputData], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = 'transformed_data.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast({
-      title: 'Download Started',
-      description: 'Your CSV file is being downloaded.',
-    });
+    URL.revokeObjectURL(link.href);
+    setStatus('Download started: transformed_data.csv');
   };
 
   const handleClear = () => {
+    setClearedInput(inputData);
     setInputData('');
-    setOutputData('');
-    setAiSuggested(new Set());
-    toast({
-      title: 'Input Cleared',
-    });
+    inputRef.current?.focus();
   };
 
-  const AiBadge = ({ id }: { id: AiSuggestion }) =>
-    aiSuggested.has(id) ? (
-      <span
-        className="ml-2 flex items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-xs text-accent-foreground"
-        title="Suggested by AI"
-      >
-        <Sparkles className="h-3 w-3 text-accent" />
-        AI
-      </span>
-    ) : null;
+  const handleUndoClear = () => {
+    setInputData(clearedInput);
+    setClearedInput('');
+    inputRef.current?.focus();
+  };
+
+  const canUndoClear = !inputData && clearedInput !== '';
+  const missingSeparator = separator === 'other' && customSeparator === '';
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
         <Card>
           <CardHeader>
-            <CardTitle>Input Data</CardTitle>
-            <CardDescription>
-              Paste your column of data or list below.
+            <CardTitle><h2 id="input-title">Input Data</h2></CardTitle>
+            <CardDescription id="input-help">
+              Paste your list below, one item per line.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Textarea
               ref={inputRef}
               value={inputData}
-              onChange={e => setInputData(e.target.value)}
-              onPaste={handlePaste}
-              placeholder="e.g.
-              Apple"
-              className="min-h-[200px] font-mono"
+              onChange={e => {
+                setInputData(e.target.value);
+                setClearedInput('');
+              }}
+              onPaste={() => {
+                isPasted.current = true;
+              }}
+              aria-labelledby="input-title"
+              aria-describedby="input-help"
+              placeholder={'Apple\nBanana\nCherry'}
+              className="min-h-[140px] font-mono sm:min-h-[200px]"
             />
           </CardContent>
-          <CardFooter>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleClear}
-              disabled={!inputData}
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              Clear
-            </Button>
+          <CardFooter className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            {canUndoClear ? (
+              <Button variant="outline" className="h-11" onClick={handleUndoClear}>
+                <Undo2 className="h-4 w-4" />
+                Undo clear
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                className="h-11"
+                onClick={handleClear}
+                disabled={!inputData}
+              >
+                <Trash2 className="h-4 w-4" />
+                Clear
+              </Button>
+            )}
+            <div className="flex items-center gap-2">
+              <Switch
+                id="copy-on-paste"
+                checked={copyOnPaste}
+                onCheckedChange={setCopyOnPaste}
+              />
+              <Label htmlFor="copy-on-paste" className="flex min-h-11 items-center">
+                Copy result after paste
+              </Label>
+            </div>
           </CardFooter>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Output CSV</CardTitle>
+            <CardTitle><h2 id="output-title">Output CSV</h2></CardTitle>
             <CardDescription>
-              This is the live preview of your generated CSV.
+              {itemCount === 0
+                ? 'The result updates as you type.'
+                : `${itemCount} ${itemCount === 1 ? 'item' : 'items'}` +
+                  (duplicateCount > 0
+                    ? `, ${duplicateCount} ${duplicateCount === 1 ? 'duplicate' : 'duplicates'} removed`
+                    : '')}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Textarea
               value={outputData}
               readOnly
+              aria-labelledby="output-title"
               placeholder="Your CSV output will appear here..."
-              className="min-h-[200px] font-mono"
+              className="min-h-[140px] font-mono sm:min-h-[200px]"
             />
           </CardContent>
-          <CardFooter>
+          <CardFooter className="flex flex-wrap items-center gap-3">
+            <Button className="h-11" onClick={handleDownload} disabled={!outputData}>
+              <Download className="h-4 w-4" />
+              Download .csv
+            </Button>
             <Button
               variant="outline"
-              size="sm"
+              className="h-11"
               onClick={handleCopy}
               disabled={!outputData}
             >
-              <Copy className="mr-2 h-4 w-4" />
+              {status === 'Copied to clipboard.' ? (
+                <Check className="h-4 w-4" />
+              ) : (
+                <Copy className="h-4 w-4" />
+              )}
               Copy
             </Button>
+            <p role="status" className="text-sm text-muted-foreground">
+              {status}
+            </p>
           </CardFooter>
         </Card>
       </div>
 
       <div className="lg:col-span-1">
-        <Card className="sticky top-20">
+        <Card className="lg:sticky lg:top-20">
           <CardHeader>
-            <CardTitle>Transformation Options</CardTitle>
+            <CardTitle><h2>Transformation Options</h2></CardTitle>
             <CardDescription>
               Customize your CSV output.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-2">
-              <Label className="flex items-center">
-                Separator {isLoading && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
-                <AiBadge id="separator" />
-              </Label>
+              <Label htmlFor="separator">Separator</Label>
               <div className="flex gap-2">
-                <Select
-                  value={separator}
-                  onValueChange={setSeparator}
-                  disabled={isLoading}
-                >
-                  <SelectTrigger>
+                <Select value={separator} onValueChange={setSeparator}>
+                  <SelectTrigger id="separator" className="h-11">
                     <SelectValue placeholder="Select separator" />
                   </SelectTrigger>
                   <SelectContent>
@@ -291,26 +269,37 @@ export function CsvTransformer() {
                   <Input
                     value={customSeparator}
                     onChange={e => setCustomSeparator(e.target.value)}
-                    className="w-20"
+                    aria-label="Custom separator character"
+                    aria-describedby={missingSeparator ? 'separator-warning' : undefined}
+                    placeholder="e.g. #"
+                    className="h-11 w-24"
                     maxLength={1}
-                    disabled={isLoading}
                   />
                 )}
               </div>
+              {missingSeparator && (
+                <p id="separator-warning" className="text-sm text-muted-foreground">
+                  Type a character, or items will be joined with nothing between them.
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Prefix</Label>
+                <Label htmlFor="prefix">Prefix</Label>
                 <Input
+                  id="prefix"
+                  className="h-11"
                   value={prefix}
                   onChange={e => setPrefix(e.target.value)}
                   placeholder="e.g. ID-"
                 />
               </div>
               <div className="space-y-2">
-                <Label>Suffix</Label>
+                <Label htmlFor="suffix">Suffix</Label>
                 <Input
+                  id="suffix"
+                  className="h-11"
                   value={suffix}
                   onChange={e => setSuffix(e.target.value)}
                   placeholder="e.g. -_v1"
@@ -319,9 +308,13 @@ export function CsvTransformer() {
             </div>
 
             <div className="space-y-2">
-              <Label>Enclose in Quotes</Label>
+              <Label htmlFor="quotes">Enclose in Quotes</Label>
               <Select value={quoteType} onValueChange={v => setQuoteType(v as QuoteType)}>
-                <SelectTrigger>
+                <SelectTrigger
+                  id="quotes"
+                  className="h-11"
+                  aria-describedby={quoteType === 'single' ? 'quotes-help' : undefined}
+                >
                   <SelectValue placeholder="Select quote style" />
                 </SelectTrigger>
                 <SelectContent>
@@ -330,46 +323,33 @@ export function CsvTransformer() {
                   <SelectItem value="single">Single Quotes (')</SelectItem>
                 </SelectContent>
               </Select>
+              {quoteType === 'single' && (
+                <p id="quotes-help" className="text-sm text-muted-foreground">
+                  Good for SQL lists. Spreadsheets expect double quotes.
+                </p>
+              )}
             </div>
 
-            <div className="space-y-4 rounded-lg border p-4">
-              <h4 className="flex items-center text-sm font-medium">Data Cleaning {isLoading && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}</h4>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="remove-duplicates" className="flex items-center">
+            <div className="space-y-2 rounded-lg border p-4">
+              <h3 className="text-sm font-medium">Data Cleaning</h3>
+              <div className="flex items-center justify-between gap-4">
+                <Label htmlFor="remove-duplicates" className="flex min-h-11 flex-1 items-center">
                   Remove Duplicates
-                  <AiBadge id="removeDuplicates" />
                 </Label>
                 <Switch
                   id="remove-duplicates"
                   checked={removeDuplicates}
                   onCheckedChange={setRemoveDuplicates}
-                  disabled={isLoading}
                 />
               </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="remove-line-breaks" className="flex items-center">
-                  Remove Line Breaks
-                  <AiBadge id="removeLineBreaks" />
-                </Label>
-                <Switch
-                  id="remove-line-breaks"
-                  checked={removeLineBreaks}
-                  onCheckedChange={setRemoveLineBreaks}
-                  disabled={isLoading}
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                 <Label htmlFor="case-conversion" className="flex items-center">
-                  Case Conversion
-                  <AiBadge id="caseConversion" />
-                </Label>
-                 <Select
+              <div className="flex items-center justify-between gap-4">
+                <Label htmlFor="case-conversion">Case Conversion</Label>
+                <Select
                   value={caseConversion}
                   onValueChange={v => setCaseConversion(v as CaseConversion)}
-                  disabled={isLoading}
                 >
-                  <SelectTrigger className="w-auto">
-                    <SelectValue/>
+                  <SelectTrigger id="case-conversion" className="h-11 w-auto">
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
@@ -380,16 +360,6 @@ export function CsvTransformer() {
               </div>
             </div>
           </CardContent>
-          <CardFooter>
-            <Button
-              className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-              onClick={handleDownload}
-              disabled={!outputData}
-            >
-              <Download className="mr-2 h-4 w-4" />
-              Download .csv
-            </Button>
-          </CardFooter>
         </Card>
       </div>
     </div>
